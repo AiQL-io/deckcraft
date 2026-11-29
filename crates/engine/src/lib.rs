@@ -20,6 +20,7 @@ pub mod inkshape;
 pub mod io;
 pub mod keys;
 pub mod links;
+pub mod live;
 pub mod media_refs;
 pub mod recovery;
 pub mod sample;
@@ -517,6 +518,8 @@ pub struct Session {
     next_loaded: u64,
     /// Compositions the application settled itself (see [`Session::composition_settles`]).
     composition_settles: u64,
+    /// Live co-editing hooks ([`live`]), if a sync layer installed them.
+    live: live::Live,
 }
 
 impl Default for Session {
@@ -551,6 +554,7 @@ impl Session {
             loaded: vec![],
             next_loaded: 0,
             composition_settles: 0,
+            live: live::Live { hooks: live::from_factory(), base: vec![] },
         }
     }
     /// Hand over a presentation read on another thread ([`cmd::file::read_presentation_file`]);
@@ -634,7 +638,21 @@ impl Session {
     /// Run command `id`. A panic inside it becomes [`EngineError::Internal`] and leaves the
     /// presentation as it was.
     pub fn execute(&mut self, id: &str, params: &Value) -> Result<Value> {
-        self.guarded(id, |s| s.execute_unguarded(id, params))
+        let outer = self.depth == 0;
+        let spec = find_command(id);
+        if outer {
+            self.live_tick();
+        }
+        if spec.is_none()
+            && let Some(r) = self.live_command(id, params)
+        {
+            return r;
+        }
+        let r = self.guarded(id, |s| s.execute_unguarded(id, params));
+        if outer {
+            self.live_settle(spec.map_or(id, |c| c.label));
+        }
+        r
     }
 
     /// Resolve and run a command, settling composition first, checking eligibility, rolling back a
@@ -751,6 +769,7 @@ impl Session {
         if !Arc::ptr_eq(&c.before, &st.doc) {
             push_undo(st, HistoryEntry { label: "Type Text".into(), doc: c.before, selection: c.before_selection, vertex_kind });
         }
+        self.live_settle("Type Text");
     }
 
     /// Settle a composition because the application did something else (a click, a key, a
@@ -909,6 +928,8 @@ pub(crate) fn push_undo(st: &mut DocState, e: HistoryEntry) {
     }
 }
 
+#[cfg(test)]
+mod live_tests;
 #[cfg(test)]
 mod soak_tests;
 #[cfg(test)]

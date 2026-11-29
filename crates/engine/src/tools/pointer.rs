@@ -185,7 +185,10 @@ impl Session {
             && let Some(i) = st.interaction.take()
             && !Arc::ptr_eq(&i.doc, &st.doc)
         {
+            let label = i.label.clone();
             crate::push_undo(st, HistoryEntry { label: i.label, doc: i.doc, selection: i.selection, vertex_kind: i.vertex_kind });
+            // A gesture's end is one committed edit.
+            self.live_settle(&label);
         }
     }
 

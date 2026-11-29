@@ -9,6 +9,10 @@ publish = false
 [lints]
 workspace = true
 
+[lib]
+name = "deckcraft_cli"
+path = "src/lib.rs"
+
 [[bin]]
 name = "deckcraft-cli"
 path = "src/main.rs"

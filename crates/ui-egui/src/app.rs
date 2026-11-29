@@ -242,6 +242,11 @@ impl SlideApp {
             self.drain_inbox();
         }
         self.drain_screenshots();
+        // Live co-editing hooks, if any: network, others' edits (`deckcraft_engine::live`).
+        self.session.live_tick();
+        if self.session.live_wants_frames() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        }
         // `raw_input_hook` ran before this logic pass. This is normally a no-op now that
         // target-changing work is deferred for a live batch; it still covers a target change
         // made by other logic, and keeps a logic-only batch pending for the next hook.
