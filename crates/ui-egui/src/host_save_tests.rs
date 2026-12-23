@@ -211,3 +211,75 @@ fn a_damaged_file_from_the_page_saves_as_a_new_repaired_file() {
     app.save();
     assert_eq!(calls(&got), [("talk (Repaired).deckcraft".to_string(), true)]);
 }
+
+/// `?files=host`: this window edits the page's one presentation, and only the page changes which.
+#[test]
+fn a_page_that_keeps_the_files_has_one_presentation_open() {
+    let (mut app, got) = host_app(false);
+    app.services.host_files = true;
+    app.open_from_host(Some("Plan.deckcraft"), &pptx(1));
+    app.open_from_host(Some("Plan.pptx"), &pptx(2));
+    assert_eq!(path(&app).as_deref(), Some("Plan.pptx"));
+    let open = |app: &SlideApp| app.session.documents().iter().map(|d| d.uid).collect::<Vec<_>>();
+    let before = open(&app);
+    assert_eq!(before.len(), 1);
+
+    for name in ["Other.pptx", "Outline.txt"] {
+        app.open_or_insert_bytes(name, &pptx(3));
+        assert_eq!(open(&app), before, "{name}");
+    }
+    assert!(app.run("app.dialog", json!({"id": "about"})).is_err());
+    assert!(app.dialog.is_none());
+
+    app.save();
+    app.run("app.print", json!({})).unwrap();
+    assert_eq!(calls(&got), [("Plan.pptx".to_string(), false), ("Plan.pdf".to_string(), false)]);
+
+    // Everything the command palette could run, and the keys for files.
+    let ids: Vec<String> =
+        app.session.commands().iter().map(|c| c.id.to_string()).chain(crate::UI_COMMANDS.iter().map(|c| c.0.to_string())).collect();
+    for id in ids {
+        let _ = app.run(&id, json!({}));
+        assert_eq!(open(&app), before, "{id}");
+        assert!(app.backstage.is_none(), "{id}");
+        assert!(!app.dialog.as_ref().is_some_and(|d| matches!(d.id.as_str(), "about" | "export" | "close")), "{id}");
+        app.show = None;
+        app.dialog = None;
+    }
+}
+
+/// The same through the window: the engine has a key for New that doesn't pass the app's commands.
+#[test]
+fn the_keys_for_files_do_nothing_when_the_page_keeps_them() {
+    let (mut app, got) = host_app(false);
+    app.services.host_files = true;
+    app.open_from_host(Some("Plan.pptx"), &pptx(2));
+    let before = app.session.active().unwrap().uid;
+    let mut h =
+        egui_kittest::Harness::builder().with_context_setup(crate::framework::install_headless).with_size(egui::vec2(1280.0, 800.0)).build_ui_state(
+            |ui, app: &mut SlideApp| {
+                app.logic(ui.ctx());
+                app.ui(ui);
+            },
+            app,
+        );
+    h.run_steps(3);
+    let command = egui::Modifiers::COMMAND;
+    for (mods, key) in [
+        (command, egui::Key::N),
+        (command, egui::Key::O),
+        (command, egui::Key::W),
+        (command | egui::Modifiers::SHIFT, egui::Key::S),
+        (egui::Modifiers::ALT, egui::Key::F),
+    ] {
+        h.key_press_modifiers(mods, key);
+        h.run_steps(2);
+        let app = h.state();
+        assert_eq!(app.session.documents().iter().map(|d| d.uid).collect::<Vec<_>>(), [before], "{key:?}");
+        assert!(app.backstage.is_none() && app.dialog.is_none(), "{key:?}");
+    }
+    assert!(calls(&got).is_empty());
+    h.key_press_modifiers(command, egui::Key::S);
+    h.run_steps(2);
+    assert_eq!(calls(&got), [("Plan.pptx".to_string(), false)]);
+}

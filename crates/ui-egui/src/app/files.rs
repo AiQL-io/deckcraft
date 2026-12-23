@@ -170,6 +170,9 @@ impl SlideApp {
     /// File › Close and Ctrl+W: closes the active presentation, asking first when it has unsaved
     /// changes (Save, Don't Save, Cancel), as PowerPoint does.
     pub fn close_presentation(&mut self) {
+        if self.services.host_files {
+            return;
+        }
         match self.session.active() {
             None => {}
             Some(d) if d.is_dirty() => self.dialog = Some(dialogs::Dialog::new("close")),
@@ -455,6 +458,9 @@ impl SlideApp {
     }
 
     pub fn save_as_dialog(&mut self, format: &str) {
+        if self.services.host_files {
+            return;
+        }
         let name = self.session.active().map(|d| d.title()).unwrap_or_else(|| "Presentation".into());
         let ext = if format == "pptx" { "pptx" } else { "deckcraft" };
         let suggested = format!("{name}.{ext}");
@@ -571,6 +577,14 @@ impl SlideApp {
             return;
         }
         self.host_start = None;
+        if self.services.host_files {
+            // One presentation at a time: there is no File tab to go back to the last one with.
+            let opened = self.session.active().map(|d| d.uid);
+            while let Some(i) = self.session.documents().iter().position(|d| Some(d.uid) != opened) {
+                self.session.close_document(i);
+            }
+            return;
+        }
         if let Some(opened) = self.session.active().map(|d| d.uid)
             && let Some(i) = self.session.documents().iter().position(|d| Some(d.uid) == blank)
         {
@@ -584,7 +598,7 @@ impl SlideApp {
     /// Host mode (`?host=parent`) starts with an empty presentation instead of the sample, for
     /// the first file the page sends to take its place ([`Self::open_from_host`]).
     pub fn start_for_host(&mut self) -> Result<(), String> {
-        self.run("file.new", json!({}))?;
+        self.session.execute("file.new", &json!({})).map_err(|e| e.to_string())?;
         self.host_start = self.session.active().map(|d| d.uid);
         Ok(())
     }
@@ -703,6 +717,11 @@ impl SlideApp {
                 return;
             }
         };
+        // Dropped on the slide it would open beside, or instead of, the page's file.
+        if self.services.host_files && matches!(cmd, "file.openBytes" | "slide.fromOutline") {
+            self.notify(format!("{name} wasn't opened: files are managed on the page this editor is in"));
+            return;
+        }
         let params = if cmd == "slide.fromOutline" {
             json!({"text": deckcraft_engine::cmd::file::outline_text(bytes), "markdown": name.to_ascii_lowercase().ends_with(".md")})
         } else {

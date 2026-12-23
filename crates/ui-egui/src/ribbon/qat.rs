@@ -104,7 +104,7 @@ fn run(app: &mut SlideApp, q: &QatItem) {
 /// Whether a Quick Access Toolbar item can be run right now.
 pub fn is_enabled(app: &SlideApp, id: &str) -> bool {
     match id {
-        "app.home" => true,
+        "app.home" => !app.refused_by_host(id),
         "file.save" | "show.fromStart" | "review.spelling" | "app.find" => app.session.active().is_some(),
         id => crate::ribbon::enabled(app, id),
     }
@@ -136,12 +136,12 @@ fn tip(q: &QatItem, index: usize, mac: bool) -> String {
 pub fn show(app: &mut SlideApp, ui: &mut Ui) {
     let items = app.ui.qat.clone();
     let mac = app.session.mac_keys;
-    for (i, q) in items.iter().enumerate() {
+    for (i, q) in items.iter().enumerate().filter(|(_, q)| !app.refused_by_host(&q.id)).map(|(i, q)| (i, q.clone())).collect::<Vec<_>>() {
         let on = q.id == "app.home" && app.backstage_open();
         let en = is_enabled(app, &q.id);
-        let r = crate::widgets::icon_toggle(ui, q.icon(), &tip(q, i, mac), en, on);
+        let r = crate::widgets::icon_toggle(ui, q.icon(), &tip(&q, i, mac), en, on);
         if r.clicked() {
-            run(app, q);
+            run(app, &q);
         }
         r.context_menu(|ui| {
             if ui.button("Remove from Quick Access Toolbar").clicked() {
@@ -153,7 +153,7 @@ pub fn show(app: &mut SlideApp, ui: &mut Ui) {
     let r = crate::widgets::icon_toggle(ui, Icon::ChevronDown, "Customize Quick Access Toolbar", true, false);
     egui::Popup::menu(&r).show(|ui| {
         ui.label(egui::RichText::new("Customize Quick Access Toolbar").strong());
-        for c in common() {
+        for c in common().into_iter().filter(|c| !app.refused_by_host(&c.id)).collect::<Vec<_>>() {
             let mut on = app.ui.qat.iter().any(|q| q.same(&c.id, &Value::Null));
             if ui.checkbox(&mut on, &c.label).changed() {
                 let key = if on { "add" } else { "remove" };

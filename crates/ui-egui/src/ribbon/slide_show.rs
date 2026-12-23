@@ -70,6 +70,9 @@ pub(super) fn record(app: &mut SlideApp, ui: &mut Ui) {
             }
         }
     });
+    if app.services.host_files {
+        return;
+    }
     group(ui, |ui| {
         if big_button(ui, Icon::Help, "Learn\nMore", true).clicked() {
             app.open_url(deckcraft_engine::links::APP_PAGE);

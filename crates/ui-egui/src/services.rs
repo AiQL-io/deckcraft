@@ -62,6 +62,10 @@ pub struct Services {
     /// presentation is then that file, and the next Save goes to it. Exports and Print still go
     /// through `download`, which the host also points at the page: they are copies.
     pub host_save: Option<HostSaveFn>,
+    /// The page also decides which file is open and what happens to it (`?files=host`): this window
+    /// edits that one presentation. Commands that make, open, close, rename or export a file, the
+    /// File tab and the pages about the app are refused ([`SlideApp::refused_by_host`]) and not shown.
+    pub host_files: bool,
     pub inbox: Option<Inbox>,
     /// Image on the system clipboard (PNG bytes), when the host can read one.
     pub clipboard_image: Option<Box<dyn FnMut() -> Option<Vec<u8>>>>,
