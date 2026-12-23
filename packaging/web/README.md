@@ -159,6 +159,7 @@ DeckCraft renders with wgpu. It uses **WebGPU** when the browser has it and fall
 | `?webgl` | Force the WebGL2 backend (useful when a WebGPU driver misbehaves) |
 | `?blank` | Start with an empty presentation instead of the sample deck |
 | `?show` | Start the slide show immediately (kiosk/embedded decks) |
+| `?files=host` | With `?host=parent`: the page decides which file is open and what happens to it. No File tab, New, Open, Close, Save As, Export or About, and a dropped presentation isn't opened; Save still hands the file to the page |
 | `?host=parent` | Open and save through the framing page ([above](#opening-and-saving-through-the-page-hostparent)); `&author=` names the user |
 
 For example: `<iframe src="https://example.com/deckcraft/?webgl" ...>`.

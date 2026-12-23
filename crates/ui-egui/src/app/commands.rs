@@ -14,11 +14,44 @@ fn grid_flag(p: &Value, key: &str) -> Result<Option<bool>, String> {
     }
 }
 
+/// What the page does itself when it keeps the files ([`crate::Services::host_files`]).
+const HOST_KEEPS: &[&str] = &[
+    "file.new",
+    "file.open",
+    "file.openBytes",
+    "file.adopt",
+    "file.close",
+    "file.saveAs",
+    "file.saveTemplate",
+    "file.export",
+    "file.revert",
+    "file.recovery.open",
+    "app.home",
+    "app.backstage",
+    "app.closePresentation",
+    "app.openDialog",
+    "app.saveAsDialog",
+    "app.exportDialog",
+    "app.about",
+    "app.checkUpdates",
+    "app.links",
+];
+
 impl SlideApp {
+    /// Whether command `id` is the page's to do, not this window's: always false unless
+    /// [`crate::Services::host_files`] is set.
+    pub fn refused_by_host(&self, id: &str) -> bool {
+        self.services.host_files && HOST_KEEPS.contains(&id)
+    }
+
     /// Run a command by id (UI commands here, everything else in the engine). Errors show in the
     /// status bar and are returned.
     pub fn run(&mut self, id: &str, params: Value) -> Result<Value, String> {
-        let r = if UI_COMMANDS.iter().any(|c| c.0 == id) {
+        // `app.dialog` opens the same dialogs by name.
+        let opens = params.get("id").and_then(Value::as_str).filter(|_| id == "app.dialog");
+        let r = if self.refused_by_host(id) || self.services.host_files && opens.is_some_and(|d| matches!(d, "about" | "export" | "close")) {
+            Err("Files are managed on the page this editor is in".into())
+        } else if UI_COMMANDS.iter().any(|c| c.0 == id) {
             self.run_ui(id, &params)
         } else if id == "file.save" && self.services.host_save.is_some() && params.get("path").is_none() {
             // A page that keeps the files (`?host=parent`): Save by id (the command palette) goes

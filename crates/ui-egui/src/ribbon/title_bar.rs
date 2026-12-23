@@ -56,7 +56,10 @@ pub fn title_bar(app: &mut SlideApp, ui: &mut Ui) {
         crate::qat::show(app, &mut child);
         let title =
             app.session.active().map(|d| format!("{}{}", d.title(), if dirty { " — Edited" } else { "" })).unwrap_or_else(|| "DeckCraft".into());
-        ui.painter().text(rect.center(), Align2::CENTER_CENTER, title, theme::font(13.0), t.text);
+        // The page around the editor shows the file's name.
+        if !app.services.host_files {
+            ui.painter().text(rect.center(), Align2::CENTER_CENTER, title, theme::font(13.0), t.text);
+        }
         // Right side.
         let mut right = ui.new_child(
             egui::UiBuilder::new()
